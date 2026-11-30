@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import css from '../Add-Edit/AddEditReservationComponent.module.css'
 import { useCreateMenu } from '../../../Context/CreateMenuContext';
+import { useNavigate } from 'react-router-dom';
 
 const AddEditReservationComponent = () => {
 
@@ -9,10 +10,14 @@ const AddEditReservationComponent = () => {
     const {optionMenu} = useCreateMenu();
 
     const {selectedIdEdit} = useCreateMenu()
+
+    const navigate = useNavigate()
     
     const [salaList, setSalaList] = useState([]);
 
     let optionText = "";
+
+    const [user, setUser] = useState<any[]>([])
 
     const [nazwa, setNazwa] = useState("")
 
@@ -25,6 +30,30 @@ const AddEditReservationComponent = () => {
     const minDateTimeUTC = new Date().toISOString().slice(0, 16);
 
     useEffect(() => {
+
+        const token = localStorage.getItem("token");
+
+        if (!token) {
+            navigate('/login');
+            return;
+        }
+
+        fetch('http://localhost:8000/me', {
+            headers: {
+                Authorization: token
+            }
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "success" && data.user) {
+                setUser([data.user]);
+            } else {
+                localStorage.removeItem("token");
+                navigate('/login');
+            }
+        })
+        .catch(err => console.log(err));
+
         fetch('http://localhost:8000/sala')
             .then(res => res.json())
             .then(data => {
@@ -68,7 +97,7 @@ const AddEditReservationComponent = () => {
                 .catch(err => console.log("Błąd ładowania:", err))
             
             }
-    }, [optionMenu, selectedIdEdit]
+    }, [optionMenu, selectedIdEdit, navigate]
 );
     const handleSubmit = () => {
     
@@ -80,8 +109,13 @@ const AddEditReservationComponent = () => {
     
     const formattedDate = data.replace('T', ' ') + ':00';
 
+    const currentUser = user[0];
+
+    const fullName = currentUser ? `${currentUser.first_name} ${currentUser.last_name}` : "Nieznany";
+
     
     const reservationData = {
+        imie_uzytkownika: fullName,
         nazwa: nazwa,
         pojemnosc: Number(pojemnosc),
         rodzaj: rodzaj,
@@ -93,6 +127,7 @@ const AddEditReservationComponent = () => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'Authorization': localStorage.getItem("token") || ""
             },
             body: JSON.stringify(reservationData),
         })
@@ -119,6 +154,7 @@ const AddEditReservationComponent = () => {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json',
+                'Authorization': localStorage.getItem("token") || ""
             },
             body: JSON.stringify(reservationData),
         })

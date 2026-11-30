@@ -60,16 +60,55 @@ app.get('/rezerwacjeEdit', (req, res) => {
   })
 })
 
+app.get('/me', (req, res) => {
+  const token = req.headers.authorization;
+
+  if (!token) {
+    return res.status(401).json({ status: "error", message: "Brak tokena" });
+  }
+
+  const sql = "SELECT id, first_name, last_name, email, is_superuser FROM uzytkownicy WHERE token = ?";
+
+  db.query(sql, [token], (err, rows) => {
+    if (err) {
+      console.error("MySQL /me Error:", err);
+      return res.status(500).json({ status: "error", message: err.message });
+    }
+
+    if (rows.length === 0) {
+      return res.status(401).json({ status: "error", message: "Nieprawidłowy lub wygasły token" });
+    }
+
+    return res.json({ status: "success", user: rows[0] });
+  });
+});
+
+app.post('/logout', (req, res) => {
+  const token = req.headers.authorization;
+
+  if (!token) {
+    return res.json({ status: "success", message: "Wylogowano" });
+  }
+
+  db.query("UPDATE uzytkownicy SET token = NULL WHERE token = ?", [token], (err) => {
+    if (err) {
+      console.error("MySQL /logout Error:", err);
+      return res.status(500).json({ status: "error", message: err.message });
+    }
+    return res.json({ status: "success", message: "Wylogowano!" });
+  });
+});
+
 app.post('/rezerwacje', (req, res) => {
-  const { nazwa, pojemnosc, rodzaj, data } = req.body;
-  const imieUzytkownika = "TestUser1";
+  const { imie_uzytkownika, nazwa, pojemnosc, rodzaj, data } = req.body;
+  const userName = imie_uzytkownika || "Nieznany";
 
   if (!nazwa || !pojemnosc || !rodzaj || !data) {
     return res.status(400).json({ status: "error", message: "Wszystkie pola są wymagane!" });
   }
 
-  const sql1 = "INSERT INTO rezerwacje (Imie_uzytkownika, nazwa, pojemnosc, rodzaj_id, date) VALUES (?, ?, ?, ?, ?)";
-  const values1 = [imieUzytkownika, nazwa, Number(pojemnosc), Number(rodzaj), data];
+  const sql1 = "INSERT INTO rezerwacje (imie_uzytkownika, nazwa, pojemnosc, rodzaj_id, date) VALUES (?, ?, ?, ?, ?)";
+  const values1 = [userName, nazwa, Number(pojemnosc), Number(rodzaj), data];
 
   db.query(sql1, values1, (err, result) => {
     if (err) {
@@ -101,7 +140,7 @@ app.post('/rezerwacje', (req, res) => {
 
     const rodzaj_sala = rows.length > 0 ? rows[0].rodzaj_sala : rodzaj;
 
-    const opis = `${imieUzytkownika} stworzył rezerwacje dla ${rodzaj_sala}, ${result}`;
+    const opis = `${imie_uzytkownika} stworzył rezerwacje dla ${rodzaj_sala}, ${result}`;
     const sql2 = "INSERT INTO `historia` (`opis`) VALUES (?)";
 
     db.query(sql2, [opis], (err2) => {
@@ -116,8 +155,7 @@ app.post('/rezerwacje', (req, res) => {
 });
 
 app.put('/rezerwacje', (req, res) => {
-  const { nazwa, pojemnosc, rodzaj, data } = req.body;
-  const imieUzytkownika = "TestUser1";
+  const { imie_uzytkownika, nazwa, pojemnosc, rodzaj, data } = req.body;
 
   const id = req.query.select; 
 
@@ -130,7 +168,7 @@ app.put('/rezerwacje', (req, res) => {
   }
 
   const sql1 = "UPDATE `rezerwacje` SET `nazwa`= ?,`pojemnosc`= ?,`rodzaj_id`= ?,`date`= ? WHERE id = ?";
-  const values = [nazwa, Number(pojemnosc), Number(rodzaj), data, id];
+  const values = [imie_uzytkownika, nazwa, Number(pojemnosc), Number(rodzaj), data, id];
 
   db.query(sql1, values, (err, result) => {
     if (err) {
@@ -164,7 +202,7 @@ app.put('/rezerwacje', (req, res) => {
 
     const rodzaj_sala = rows.length > 0 ? rows[0].rodzaj_sala : rodzaj;
 
-    const opis = `${imieUzytkownika} edytował rezerwacje dla ${rodzaj_sala}, ${result}`;
+    const opis = `${imie_uzytkownika} edytował rezerwacje dla ${rodzaj_sala}, ${result}`;
     const sql2 = "INSERT INTO `historia` (`opis`) VALUES (?)";
 
     db.query(sql2, [opis], (err2) => {
@@ -179,8 +217,10 @@ app.put('/rezerwacje', (req, res) => {
 });
 
 app.delete('/rezerwacje', (req, res) => {
+
+  const { imie_uzytkownika } = req.body;
+
   const id = req.query.select;
-  const imieUzytkownika = "TestUser1";
 
   if (!id) {
     return res.status(400).json({ status: "error", message: "ID is missing in query parameters" });
@@ -214,7 +254,7 @@ app.delete('/rezerwacje', (req, res) => {
     }
 
     const rodzaj_sala = rows.length > 0 ? rows[0].rodzaj_sala : id;
-    const opis = `${imieUzytkownika} usunął rezerwacje dla ${rodzaj_sala}, ${result}`;
+    const opis = `${imie_uzytkownika} usunął rezerwacje dla ${rodzaj_sala}, ${result}`;
 
     const sql2 = "INSERT INTO `historia` (`opis`) VALUES (?)";
 

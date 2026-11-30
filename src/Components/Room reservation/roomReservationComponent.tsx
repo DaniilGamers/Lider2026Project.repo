@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import css from './roomReservationComponent.module.css'
 import { useCreateMenu } from '../../Context/CreateMenuContext';
+import { useNavigate } from 'react-router-dom';
 
 const RoomReservationComponent = () => {
 
@@ -16,7 +17,11 @@ const RoomReservationComponent = () => {
 
     const [historia, setHistoria] = useState([])
 
+    const [user, setUser] = useState<any[]>([])
+
     const [selectedId, setSelectedId] = useState<number | null>(null);
+
+    const navigate = useNavigate();
 
     useEffect(() => {
        
@@ -35,8 +40,37 @@ const RoomReservationComponent = () => {
             .then(data => setHistoria(data))
             .catch(err => console.log(err));
 
-        },[]
+            const token = localStorage.getItem("token");
+
+            if (!token) {
+                navigate('/login');
+                return;
+            }
+
+            fetch('http://localhost:8000/me', {
+                headers: {
+                    Authorization: token
+                }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === "success" && data.user) {
+                    setUser([data.user]);
+                } else {
+                    localStorage.removeItem("token");
+                    navigate('/login');
+                }
+            })
+            .catch(err => console.log(err));
+
+        },[navigate]
     )
+
+    const currentUser = user[0];
+
+    const fullName = currentUser ? `${currentUser.first_name} ${currentUser.last_name}` : "Nieznany";
+
+    const isAdmin = currentUser?.is_superuser === 1;
 
     function formatDate(dateString: any) {
     return new Date(dateString).toLocaleString("UTC", {
@@ -56,10 +90,21 @@ const RoomReservationComponent = () => {
             return;
         }
 
+        
+        const reservationDelData = {
+            imie_uzytkownika: fullName
+        };
+
         try {
             // Передаем ID переменной прямо в строке запроса через знак "?"
             const response = await fetch(`http://localhost:8000/rezerwacje?select=${selectedId}`, {
-                method: 'DELETE'
+                method: 'DELETE',
+                headers: {
+                'Content-Type': 'application/json',
+                'Authorization': localStorage.getItem("token") || ""
+            },
+            body: JSON.stringify(reservationDelData),
+                
             });
 
             const data = await response.json();
@@ -90,12 +135,15 @@ const RoomReservationComponent = () => {
                         {listData.map((d: any, i) => {
                             const currentId = d.id;
                             const isSelected = selectedId === currentId;
+                            const canSelect = isAdmin || d.imie_uzytkownika === fullName;
+
 
                             return (
                                 <h4 
                                     key={i} 
                                     className={`${css.listOptions} ${isSelected ? css.activeOption : ''}`} 
                                     onClick={() => {
+                                        if (!canSelect) return;
                                         setSelectedIdEdit(d.id);
                                         setSelectedId(currentId);
                                         console.log(currentId);
@@ -111,19 +159,31 @@ const RoomReservationComponent = () => {
                     </div>
                     <div id={css.reservationNavBox}>
 
-                        <div id={css.reservationOptionBox}>
+                        {user.map((u: any, i) =>
 
-                            <button onClick={() => {
-                                optionId('1'); 
-                                openMenu('addEditReserve')
+                        <div id={css.reservationOptionBox} key={i}>
+
+                            <button className={u.is_superuser === 0 ? css.userButton : css.adminButton} onClick={() => {
+
+                                if(u.is_superuser === 0)
+                                    {
+                                    optionId('1'); 
+                                    openMenu('addEditReserve')
+                                    }
+                                
                                 }}>Stworzyć</button>
-                            <button onClick={() => {
-                                optionId('2');
-                                openMenu('addEditReserve')
+                            <button className={u.is_superuser === 0 ? css.userButton : css.adminButton} onClick={() => {
+                                if(u.is_superuser === 0)
+                                    {
+                                    optionId('2'); 
+                                    openMenu('addEditReserve')
+                                    }
                                 }}>Edytować</button>
-                            <button onClick={handleDeletion}>Anulować</button>
+                            <button className={css.userButton} onClick={handleDeletion}>Anulować</button>
 
-                        </div>
+                        </div>)
+
+                            }
 
                         <div id={css.reservationHistoryBox}>
 
